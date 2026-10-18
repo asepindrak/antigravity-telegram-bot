@@ -1595,6 +1595,100 @@ def handle_voice_message(message):
 
     threading.Thread(target=process_voice, daemon=True).start()
 
+@bot.message_handler(content_types=['photo', 'document'])
+def handle_photo_message(message):
+    if not is_user_authorized(message.from_user.id):
+        try:
+            bot.reply_to(message, "⛔ Access denied.")
+        except Exception:
+            pass
+        return
+
+    file_id = None
+    ext = ".jpg"
+
+    if message.photo:
+        file_id = message.photo[-1].file_id
+    elif message.document:
+        mime = (message.document.mime_type or "").lower()
+        if not mime.startswith("image/"):
+            return
+        file_id = message.document.file_id
+        if "." in (message.document.file_name or ""):
+            ext = os.path.splitext(message.document.file_name)[1]
+
+    if not file_id:
+        return
+
+    user_caption = (message.caption or "").strip()
+    if not user_caption:
+        user_caption = "Tolong periksa, baca, dan jelaskan isi gambar ini secara detail."
+
+    # Background typing indicator
+    stop_typing = False
+    def send_typing_loop():
+        while not stop_typing:
+            try:
+                bot.send_chat_action(message.chat.id, 'upload_photo')
+            except Exception:
+                pass
+            time.sleep(4)
+
+    threading.Thread(target=send_typing_loop, daemon=True).start()
+
+    status_msg = None
+    try:
+        status_msg = bot.reply_to(message, "🖼️ _Menganalisis gambar dengan Antigravity CLI..._", parse_mode="Markdown")
+    except Exception:
+        pass
+
+    def process_image():
+        nonlocal stop_typing
+        temp_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "temp_images")
+        os.makedirs(temp_dir, exist_ok=True)
+        img_filename = f"photo_{message.message_id}_{int(time.time())}{ext}"
+        img_path = os.path.abspath(os.path.join(temp_dir, img_filename))
+
+        try:
+            # 1. Download photo from Telegram
+            file_info = bot.get_file(file_id)
+            downloaded = bot.download_file(file_info.file_path)
+            with open(img_path, "wb") as f:
+                f.write(downloaded)
+
+            prompt = (
+                f"Berikut adalah gambar yang dikirim oleh user di path lokal: '{img_path}'.\n"
+                f"Instruksi/Pertanyaan User tentang gambar ini:\n{user_caption}"
+            )
+
+            response = get_agy_response(message.from_user.id, prompt)
+        except Exception as e:
+            logger.error(f"Error processing photo: {e}")
+            response = f"⚠️ Terjadi kendala saat memproses gambar: {e}"
+        finally:
+            stop_typing = True
+
+        if status_msg:
+            try:
+                bot.delete_message(message.chat.id, status_msg.message_id)
+            except Exception:
+                pass
+
+        send_long_message(message.chat.id, response)
+        extract_and_send_files(message.chat.id, response)
+
+        # Cleanup image file safely after delay
+        def cleanup():
+            time.sleep(10)
+            if os.path.exists(img_path):
+                try:
+                    os.remove(img_path)
+                except Exception:
+                    pass
+        threading.Thread(target=cleanup, daemon=True).start()
+
+    threading.Thread(target=process_image, daemon=True).start()
+
 @bot.message_handler(func=lambda message: True)
 def handle_message(message):
     if not is_user_authorized(message.from_user.id):

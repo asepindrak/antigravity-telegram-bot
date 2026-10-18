@@ -139,6 +139,15 @@ Chat naturally using Telegram **Voice Notes** (pesan suara):
 
 ---
 
+## 🖼️ Multimodal Vision & Image Analysis
+
+Kirim foto, screenshot error, diagram arsitektur, atau mockup langsung ke Telegram atau via AGY OpenAI Bridge:
+- 📸 **Kirim Foto di Telegram**: Kirim gambar langsung ke bot dengan atau tanpa caption. Bot akan mengunduh gambar dan meminta Antigravity CLI (`agy`) untuk membaca serta menganalisisnya secara visual.
+- 🌉 **OpenAI Vision Compatible di AGY Bridge**: Mendukung pesan multimodal standard OpenAI (`type: "image_url"` dengan Base64 `data:image/...` atau file URL/path). Kompatibel dengan klien OpenAI seperti Cursor, NextChat, LibreChat, atau script custom.
+- 🔍 **Detail Visual Akurat**: Mendeteksi kode pada screenshot error, diagram alir, OCR teks, desain UI, hingga objek foto fisik dengan ketepatan tinggi.
+
+---
+
 ## 📱 Telegram Bot Commands
 
 Once your bot is running, message it on Telegram with these commands:

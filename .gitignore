@@ -60,3 +60,4 @@ Startup
 *.mp3
 *.wav
 temp_voice/
+temp_images/

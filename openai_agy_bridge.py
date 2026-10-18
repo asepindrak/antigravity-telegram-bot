@@ -4,6 +4,8 @@ import uuid
 import secrets
 import subprocess
 import re
+import base64
+import requests
 from fastapi import FastAPI, HTTPException, Header, Depends, Security
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pydantic import BaseModel, Field
@@ -168,9 +170,92 @@ def list_models(token: str = Depends(verify_api_key)):
                 "object": "model",
                 "created": 1700000000,
                 "owned_by": "antigravity-cli"
+            },
+            {
+                "id": "gpt-4o-mini",
+                "object": "model",
+                "created": 1700000000,
+                "owned_by": "antigravity-cli"
+            },
+            {
+                "id": "gpt-4-vision-preview",
+                "object": "model",
+                "created": 1700000000,
+                "owned_by": "antigravity-cli"
             }
         ]
     }
+
+def process_message_content(content: Union[str, List[Any]], temp_dir: str) -> str:
+    """Processes message content, extracting text and saving any base64/URL images to local temp files."""
+    if isinstance(content, str):
+        return content
+
+    if not isinstance(content, list):
+        return str(content)
+
+    text_parts = []
+    os.makedirs(temp_dir, exist_ok=True)
+
+    for item in content:
+        if isinstance(item, str):
+            text_parts.append(item)
+        elif isinstance(item, dict):
+            item_type = item.get("type", "")
+            if item_type == "text":
+                text_parts.append(item.get("text", ""))
+            elif item_type == "image_url":
+                img_info = item.get("image_url", {})
+                url = img_info.get("url", "") if isinstance(img_info, dict) else str(img_info)
+                
+                # Case 1: Base64 Data URI
+                if url.startswith("data:image/"):
+                    try:
+                        header, base64_data = url.split(",", 1)
+                        ext = ".jpg"
+                        if "image/png" in header:
+                            ext = ".png"
+                        elif "image/webp" in header:
+                            ext = ".webp"
+                        elif "image/gif" in header:
+                            ext = ".gif"
+                        
+                        img_filename = f"bridge_img_{uuid.uuid4().hex[:8]}{ext}"
+                        img_path = os.path.abspath(os.path.join(temp_dir, img_filename))
+                        with open(img_path, "wb") as f:
+                            f.write(base64.b64decode(base64_data))
+                        text_parts.append(f"\n[Attached Image File: '{img_path}']\nPlease visually inspect and analyze this image to fulfill the request.\n")
+                    except Exception as e:
+                        text_parts.append(f"[Failed to decode base64 image: {e}]")
+                # Case 2: Local File Path
+                elif url.startswith("file://") or (len(url) < 300 and os.path.exists(url)):
+                    clean_path = url.replace("file:///", "").replace("file://", "")
+                    text_parts.append(f"\n[Attached Image File: '{clean_path}']\nPlease visually inspect and analyze this image to fulfill the request.\n")
+                # Case 3: HTTP/HTTPS URL
+                elif url.startswith("http://") or url.startswith("https://"):
+                    try:
+                        ext = ".jpg"
+                        for candidate in [".png", ".webp", ".gif", ".jpeg", ".jpg"]:
+                            if candidate in url.lower():
+                                ext = candidate
+                                break
+                        img_filename = f"bridge_dl_{uuid.uuid4().hex[:8]}{ext}"
+                        img_path = os.path.abspath(os.path.join(temp_dir, img_filename))
+                        r = requests.get(url, timeout=15)
+                        if r.status_code == 200:
+                            with open(img_path, "wb") as f:
+                                f.write(r.content)
+                            text_parts.append(f"\n[Attached Image File: '{img_path}']\nPlease visually inspect and analyze this image to fulfill the request.\n")
+                        else:
+                            text_parts.append(f"[Image URL: {url}]")
+                    except Exception as e:
+                        text_parts.append(f"[Image URL: {url} (download error: {e})]")
+                else:
+                    text_parts.append(f"[Image URL: {url[:100]}...]")
+            else:
+                text_parts.append(str(item))
+
+    return " ".join(text_parts).strip()
 
 def run_agy_cli(full_prompt: str, target_model: str, default_effort: str) -> str:
     max_retries = int(os.environ.get("AGY_MAX_RETRIES", "1"))
@@ -218,10 +303,11 @@ def run_agy_cli(full_prompt: str, target_model: str, default_effort: str) -> str
 
 @app.post("/v1/chat/completions")
 async def chat_completions(request: ChatCompletionRequest, token: str = Depends(verify_api_key)):
-    # Extract last user message or prompt history
+    # Extract last user message or prompt history (supports multimodal text + vision)
+    temp_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "temp_images")
     full_prompt = ""
     for msg in request.messages:
-        content_str = msg.content if isinstance(msg.content, str) else str(msg.content)
+        content_str = process_message_content(msg.content, temp_dir)
         full_prompt += f"{msg.role.upper()}: {content_str}\n"
 
     if request.tools and request.tool_choice != "none":
