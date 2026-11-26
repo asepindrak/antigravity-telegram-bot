@@ -1,5 +1,6 @@
 #!/bin/bash
 # Antigravity Telegram Bot & Bridge Launcher for Linux / macOS
+export PATH="$HOME/.gemini/antigravity-cli/bin:$HOME/.local/bin:$PATH"
 cd "$(dirname "$0")"
 
 # Detect Python
