@@ -27,12 +27,12 @@ irm https://raw.githubusercontent.com/asepindrak/antigravity-telegram-bot/main/i
 ```
 
 ### ✨ What the Installer Does Automatically:
-1. Detects Python, Git, and Antigravity CLI (`agy`).
+1. Detects Python, Git, Node.js, and Antigravity CLI (`agy`).
 2. Clones the repository to `~/.antigravity-telegram-bot`.
-3. Installs all required Python dependencies into a dedicated environment.
+3. Installs all required Python dependencies into a dedicated `.venv` environment (and Node.js packages if `npm` is available).
 4. Guides you through an interactive setup (Telegram Token, User ID, and Persona selection).
-5. Configures **Auto-Start on Boot** (Windows Startup Folder, Linux systemd, or macOS LaunchAgent).
-6. Starts the services in the background immediately!
+5. Configures **Auto-Start on Boot** (Windows Startup Folder, Linux systemd user service with lingering / cron fallback, or macOS LaunchAgent).
+6. Starts all services (AGY Bridge, PC Music Player, and Telegram Bot) in the background immediately and verifies their status!
 
 ---
 
